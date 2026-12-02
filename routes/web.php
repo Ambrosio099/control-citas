@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CitaController;
+use App\Http\Controllers\ReporteController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -28,6 +29,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('citas', CitaController::class)
         ->only(['index', 'create', 'store', 'show', 'edit', 'update', 'destroy']);
 
+    Route::post('/citas/{cita}/reportes', [ReporteController::class, 'store'])
+        ->name('reportes.store');
+
+    Route::get('/reportes/{reporte}/download', [ReporteController::class, 'download'])
+        ->name('reportes.download');
+
+    Route::delete('/reportes/{reporte}', [ReporteController::class, 'destroy'])
+        ->name('reportes.destroy');
 });
 
 require __DIR__.'/settings.php';

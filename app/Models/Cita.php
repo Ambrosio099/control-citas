@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cita extends Model
 {
@@ -25,5 +26,13 @@ class Cita extends Model
     public function servicio(): BelongsTo
     {
         return $this->belongsTo(Servicio::class);
+    }
+
+    /**
+     * @return HasMany<Reporte, $this>
+     */
+    public function reportes(): HasMany
+    {
+        return $this->hasMany(Reporte::class);
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Servicio;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -60,7 +61,7 @@ class CitaController extends Controller
     {
         abort_unless($cita->user_id === $request->user()->id, 403);
 
-        $cita->load('servicio');
+        $cita->load(['servicio', 'reportes']);
 
         return Inertia::render('citas/Show', [
             'cita' => [
@@ -71,6 +72,13 @@ class CitaController extends Controller
                 'duracion' => $cita->servicio->duracion_minutos,
                 'precio' => $cita->servicio->precio,
                 'notas' => $cita->notas,
+                'reportes' => $cita->reportes->map(fn ($reporte) => [
+                    'id' => $reporte->id,
+                    'nombre_original' => $reporte->nombre_original,
+                    'tipo_mime' => $reporte->tipo_mime,
+                    'tamano' => $reporte->tamano,
+                    'fecha' => $reporte->created_at->format('d/m/Y H:i'),
+                ])->values(),
             ],
         ]);
     }
@@ -124,9 +132,28 @@ class CitaController extends Controller
 
     public function destroy(Request $request, Cita $cita): RedirectResponse
     {
-        abort_unless($cita->user_id === $request->user()->id, 403);
+        abort_unless(
+            $cita->user_id === $request->user()->id,
+            403
+        );
+
+        $cita->load('reportes');
+
+        foreach ($cita->reportes as $reporte) {
+            if (Storage::disk('reportes')->exists($reporte->ruta)) {
+                if (! Storage::disk('reportes')->delete($reporte->ruta)) {
+                    return back()->withErrors([
+                        'cita' => 'No se pudieron eliminar los documentos de la cita.',
+                    ]);
+                }
+            }
+        }
+
         $cita->delete();
 
-        return back();
+        return back()->with(
+            'success',
+            'Cita cancelada correctamente.'
+        );
     }
 }
