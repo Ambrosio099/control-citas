@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import HorarioSelector from '@/components/HorarioSelector.vue';
 
 defineProps<{
     servicios: Array<{ id: number; nombre: string; duracion_minutos: number }>;
@@ -43,13 +44,11 @@ function enviar() {
                 </p>
             </div>
 
+            <
             <div>
-                <label class="block">Fecha y hora</label>
-
-                <input
+                <HorarioSelector
                     v-model="form.fecha_hora"
-                    type="datetime-local"
-                    class="w-full rounded border bg-neutral-900 p-2"
+                    :servicio-id="form.servicio_id"
                 />
 
                 <p v-if="form.errors.fecha_hora" class="text-red-500">
@@ -68,8 +67,10 @@ function enviar() {
 
             <button
                 type="submit"
-                :disabled="form.processing"
-                class="rounded bg-blue-600 px-4 py-2 text-white"
+                :disabled="
+                    form.processing || !form.servicio_id || !form.fecha_hora
+                "
+                class="rounded bg-blue-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
                 Agendar
             </button>

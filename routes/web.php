@@ -26,6 +26,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ]);
     })->name('dashboard');
 
+    Route::get('/citas/disponibilidad', [CitaController::class, 'disponibilidad'])
+        ->name('citas.disponibilidad');
+
     Route::resource('citas', CitaController::class)
         ->only(['index', 'create', 'store', 'show', 'edit', 'update', 'destroy']);
 

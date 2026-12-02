@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Cita;
 use App\Models\Servicio;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,20 +41,24 @@ class CitaController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $datos = $request->validate([
-            'servicio_id' => ['required', 'exists:servicios,id'],
-            'fecha_hora' => ['required', 'date', 'after:now', 'unique:citas,fecha_hora'],
+            'servicio_id' => ['required', 'integer', 'exists:servicios,id'],
+            'fecha_hora' => ['required', 'date_format:Y-m-d H:i:s', 'after:now'],
             'notas' => ['nullable', 'string', 'max:500'],
         ], [
             'fecha_hora.after' => 'La cita debe ser en una fecha futura.',
-            'fecha_hora.unique' => 'Ya hay una cita a esa hora.',
         ]);
 
-        $hora = Carbon::parse($datos['fecha_hora'])->hour;
-        if ($hora < 9 || $hora >= 18) {
-            return back()->withErrors(['fecha_hora' => 'El horario de atención es de 9:00 a 18:00.']);
-        }
+        DB::transaction(function () use ($request, $datos) {
+            $servicio = Servicio::findOrFail((int) $datos['servicio_id']);
 
-        $request->user()->citas()->create($datos);
+            $inicio = Carbon::parse($datos['fecha_hora']);
+
+            $this->validarHorario($servicio, $inicio);
+
+            $datos['fecha_hora'] = $inicio->format('Y-m-d H:i:s');
+
+            $request->user()->citas()->create($datos);
+        });
 
         return redirect('/citas');
     }
@@ -104,30 +110,147 @@ class CitaController extends Controller
         abort_unless($cita->user_id === $request->user()->id, 403);
 
         $datos = $request->validate([
-            'servicio_id' => ['required', 'exists:servicios,id'],
-            'fecha_hora' => [
-                'required',
-                'date',
-                'after:now',
-                Rule::unique('citas', 'fecha_hora')->ignore($cita->id),
-            ],
+            'servicio_id' => ['required', 'integer', 'exists:servicios,id'],
+            'fecha_hora' => ['required', 'date_format:Y-m-d H:i:s', 'after:now'],
             'notas' => ['nullable', 'string', 'max:500'],
         ], [
             'fecha_hora.after' => 'La cita debe ser en una fecha futura.',
-            'fecha_hora.unique' => 'Ya hay una cita a esa hora.',
         ]);
 
-        $hora = Carbon::parse($datos['fecha_hora'])->hour;
+        DB::transaction(function () use ($request, $datos, $cita) {
+            $cita->refresh();
 
-        if ($hora < 9 || $hora >= 18) {
-            return back()->withErrors([
-                'fecha_hora' => 'El horario de atención es de 9:00 a 18:00.',
+            abort_unless($cita->user_id === $request->user()->id, 403);
+
+            $servicio = Servicio::findOrFail((int) $datos['servicio_id']);
+
+            $inicio = Carbon::parse($datos['fecha_hora']);
+
+            $this->validarHorario($servicio, $inicio, $cita->id);
+
+            $datos['fecha_hora'] = $inicio->format('Y-m-d H:i:s');
+
+            $cita->update($datos);
+        });
+
+        return redirect('/citas');
+    }
+
+    public function disponibilidad(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'servicio_id' => ['required', 'integer', 'exists:servicios,id'],
+            'fecha' => ['required', 'date_format:Y-m-d'],
+            'cita_id' => ['nullable', 'integer', 'exists:citas,id'],
+        ]);
+
+        $servicio = Servicio::findOrFail((int) $datos['servicio_id']);
+
+        $fecha = Carbon::parse($datos['fecha']);
+
+        $consulta = Cita::query()
+            ->where('servicio_id', $servicio->id)
+            ->whereDate('fecha_hora', $fecha->toDateString());
+
+        if (! empty($datos['cita_id'])) {
+            $cita = Cita::findOrFail((int) $datos['cita_id']);
+
+            abort_unless($cita->user_id === $request->user()->id, 403);
+
+            $consulta->where('id', '!=', $cita->id);
+        }
+
+        $citas = $consulta->get();
+
+        $inicio = $fecha->copy()->setTime(9, 0);
+        $cierre = $fecha->copy()->setTime(18, 0);
+
+        $horarios = [];
+
+        while ($inicio->copy()->addMinutes($servicio->duracion_minutos)->lte($cierre)) {
+            $fin = $inicio->copy()->addMinutes($servicio->duracion_minutos);
+
+            $ocupado = false;
+
+            foreach ($citas as $existente) {
+                $inicioExistente = $existente->fecha_hora;
+
+                $finExistente = $inicioExistente->copy()
+                    ->addMinutes($servicio->duracion_minutos);
+
+                if ($inicio->lt($finExistente) && $fin->gt($inicioExistente)) {
+                    $ocupado = true;
+                    break;
+                }
+            }
+
+            $horarios[] = [
+                'hora' => $inicio->format('H:i'),
+                'disponible' => ! $ocupado && $inicio->isFuture(),
+            ];
+
+            $inicio->addMinutes(15);
+        }
+
+        return response()->json([
+            'horarios' => $horarios,
+        ]);
+    }
+
+    private function validarHorario(
+        Servicio $servicio,
+        Carbon $inicio,
+        ?int $citaIgnorada = null
+    ): void {
+        $fin = $inicio->copy()
+            ->addMinutes($servicio->duracion_minutos);
+
+        $apertura = $inicio->copy()->setTime(9, 0);
+
+        $cierre = $inicio->copy()->setTime(18, 0);
+
+        // Comprobar el horario de atención
+        if ($inicio->lt($apertura) || $fin->gt($cierre)) {
+            throw ValidationException::withMessages([
+                'fecha_hora' => 'La consulta debe realizarse dentro del horario de 9:00 a 18:00.',
             ]);
         }
 
-        $cita->update($datos);
+        // Comprobar intervalos de 15 minutos
+        if ($inicio->minute % 15 !== 0 || $inicio->second !== 0) {
+            throw ValidationException::withMessages([
+                'fecha_hora' => 'Selecciona un horario en intervalos de 15 minutos.',
+            ]);
+        }
 
-        return redirect('/citas');
+        // Buscar citas del mismo servicio
+        $consulta = Cita::query()
+            ->where('servicio_id', $servicio->id)
+            ->whereDate('fecha_hora', $inicio->toDateString());
+
+        // Ignorar la cita que estamos editando
+        if ($citaIgnorada !== null) {
+            $consulta->where('id', '!=', $citaIgnorada);
+        }
+
+        $citas = $consulta->get();
+
+        // Comprobar superposiciones
+        foreach ($citas as $existente) {
+            $inicioExistente = $existente->fecha_hora;
+
+            $finExistente = $inicioExistente->copy()
+                ->addMinutes($servicio->duracion_minutos);
+
+            if (
+                $inicio->lt($finExistente)
+                && $fin->gt($inicioExistente)
+            ) {
+                throw ValidationException::withMessages([
+                    'fecha_hora' => 'Este horario está ocupado. Por favor, selecciona otro horario disponible.',
+                ]);
+            }
+        }
     }
 
     public function destroy(Request $request, Cita $cita): RedirectResponse
