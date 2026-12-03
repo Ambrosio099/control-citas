@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
+import HorarioSelector from '@/components/HorarioSelector.vue';
 
 const props = defineProps<{
     cita: {
@@ -22,6 +23,10 @@ const form = useForm({
 });
 
 function actualizar() {
+    if (!form.servicio_id || !form.fecha_hora) {
+        return;
+    }
+
     form.transform((data) => ({
         ...data,
         fecha_hora: data.fecha_hora.replace('T', ' ') + ':00',
@@ -58,13 +63,10 @@ function actualizar() {
             </div>
 
             <div>
-                <label class="mb-2 block">Fecha y hora</label>
-
-                <input
+                <HorarioSelector
                     v-model="form.fecha_hora"
-                    type="datetime-local"
-                    class="w-full rounded border bg-black p-2 text-white [color-scheme:dark]"
-                    required
+                    :servicio-id="form.servicio_id"
+                    :cita-id="props.cita.id"
                 />
 
                 <p class="text-sm text-red-500">
@@ -90,8 +92,10 @@ function actualizar() {
             <div class="flex flex-wrap gap-3">
                 <button
                     type="submit"
-                    :disabled="form.processing"
-                    class="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
+                    :disabled="
+                        form.processing || !form.servicio_id || !form.fecha_hora
+                    "
+                    class="rounded bg-blue-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     {{ form.processing ? 'Guardando...' : 'Guardar cambios' }}
                 </button>
