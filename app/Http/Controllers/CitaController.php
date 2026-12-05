@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\ConfirmacionCita;
 use App\Models\Cita;
 use App\Models\Servicio;
 use Illuminate\Http\JsonResponse;
@@ -9,10 +10,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class CitaController extends Controller
 {
@@ -49,7 +53,7 @@ class CitaController extends Controller
             'fecha_hora.after' => 'La cita debe ser en una fecha futura.',
         ]);
 
-        DB::transaction(function () use ($request, $datos) {
+        $cita = DB::transaction(function () use ($request, $datos): Cita {
             $servicio = Servicio::findOrFail((int) $datos['servicio_id']);
 
             $inicio = Carbon::parse($datos['fecha_hora']);
@@ -58,8 +62,27 @@ class CitaController extends Controller
 
             $datos['fecha_hora'] = $inicio->format('Y-m-d H:i:s');
 
-            $request->user()->citas()->create($datos);
+            return $request->user()->citas()->create($datos);
         });
+
+        // Enviar el correo después de guardar correctamente la cita.
+        try {
+            $cita->load(['user', 'servicio']);
+
+            Mail::to($cita->user->email)
+                ->send(new ConfirmacionCita($cita));
+        } catch (Throwable $error) {
+            // Registrar el fallo sin exponer información médica.
+            Log::warning('No se pudo enviar el correo de confirmación.', [
+                'cita_id' => $cita->id,
+                'tipo_error' => $error::class,
+            ]);
+
+            return redirect('/citas')->with(
+                'warning',
+                'Tu cita fue registrada, pero no se pudo enviar el correo de confirmación.'
+            );
+        }
 
         return redirect('/citas');
     }
