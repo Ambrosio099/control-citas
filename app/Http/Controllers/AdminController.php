@@ -65,9 +65,11 @@ class AdminController extends Controller
                         ])->values(),
                 ])->values(),
 
-            // Consultar servicios registrados.
+            // Consultar servicios incluyendo su historial de citas.
             'servicios' => Servicio::with('medico')
-                ->withCount('citas')
+                ->withCount([
+                    'citas' => fn ($consulta) => $consulta->withTrashed(),
+                ])
                 ->orderBy('nombre')
                 ->get()
                 ->map(fn ($servicio) => [
@@ -396,7 +398,7 @@ class AdminController extends Controller
             'duracion_minutos.max' => 'La duración máxima es de 540 minutos.',
             'duracion_minutos.multiple_of' => 'La duración debe ser múltiplo de 15.',
             'precio.required' => 'Escribe el precio del servicio.',
-            'precio.numeric' => 'El precio debe ser un número.',
+            'precio.numeric' => 'El precio debe ser numérico.',
             'precio.min' => 'El precio no puede ser negativo.',
             'precio.max' => 'El precio supera el máximo permitido.',
             'precio.decimal' => 'El precio admite hasta dos decimales.',

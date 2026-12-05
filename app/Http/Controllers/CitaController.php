@@ -186,9 +186,11 @@ class CitaController extends Controller
 
         $fecha = Carbon::parse($datos['fecha']);
 
+        // Consultar por rango para facilitar el uso de índices.
         $consulta = Cita::query()
             ->where('servicio_id', $servicio->id)
-            ->whereDate('fecha_hora', $fecha->toDateString());
+            ->where('fecha_hora', '>=', $fecha->copy()->startOfDay())
+            ->where('fecha_hora', '<', $fecha->copy()->addDay()->startOfDay());
 
         if (! empty($datos['cita_id'])) {
             $cita = Cita::findOrFail((int) $datos['cita_id']);
@@ -198,7 +200,8 @@ class CitaController extends Controller
             $consulta->where('id', '!=', $cita->id);
         }
 
-        $citas = $consulta->get();
+        // Recuperar únicamente las columnas necesarias.
+        $citas = $consulta->get(['id', 'fecha_hora']);
 
         $inicio = $fecha->copy()->setTime(9, 0);
         $cierre = $fecha->copy()->setTime(18, 0);
@@ -261,17 +264,19 @@ class CitaController extends Controller
             ]);
         }
 
-        // Buscar únicamente citas activas del mismo servicio.
+        // Buscar únicamente citas activas del mismo servicio y día.
         $consulta = Cita::query()
             ->where('servicio_id', $servicio->id)
-            ->whereDate('fecha_hora', $inicio->toDateString());
+            ->where('fecha_hora', '>=', $inicio->copy()->startOfDay())
+            ->where('fecha_hora', '<', $inicio->copy()->addDay()->startOfDay());
 
         // Ignorar la cita que estamos editando.
         if ($citaIgnorada !== null) {
             $consulta->where('id', '!=', $citaIgnorada);
         }
 
-        $citas = $consulta->get();
+        // Evitar recuperar información innecesaria.
+        $citas = $consulta->get(['id', 'fecha_hora']);
 
         // Comprobar superposiciones.
         foreach ($citas as $existente) {

@@ -1,3 +1,4 @@
+
 <?php
 
 use App\Http\Controllers\AdminController;
@@ -28,16 +29,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         abort_unless($usuario->isPatient(), 403);
 
-        $citas = $usuario->citas()
-            ->with('servicio')
-            ->where('fecha_hora', '>=', now())
+        // Consulta base de las citas futuras del paciente.
+        $consulta = $usuario->citas()
+            ->where('fecha_hora', '>=', now());
+
+        // Contar todas las citas futuras.
+        $total = (clone $consulta)->count();
+
+        // Recuperar únicamente las próximas cinco citas.
+        $citas = $consulta
+            ->with('servicio:id,nombre')
             ->orderBy('fecha_hora')
+            ->limit(5)
             ->get();
 
         return Inertia::render('Dashboard', [
-            'total' => $citas->count(),
+            'total' => $total,
 
-            'proximas' => $citas->take(5)->map(fn ($c) => [
+            'proximas' => $citas->map(fn ($c) => [
                 'id' => $c->id,
                 'fecha' => $c->fecha_hora->format('d/m/Y H:i'),
                 'servicio' => $c->servicio->nombre,
@@ -135,8 +144,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             [AdminController::class, 'asignarMedico']
         )->name('admin.servicios.medico');
 
-        Route::patch('/admin/medicos/{medico}/especialidades', [AdminController::class, 'actualizarEspecialidades'])
-            ->name('admin.medicos.especialidades');
+        Route::patch(
+            '/admin/medicos/{medico}/especialidades',
+            [AdminController::class, 'actualizarEspecialidades']
+        )->name('admin.medicos.especialidades');
 
     });
 
