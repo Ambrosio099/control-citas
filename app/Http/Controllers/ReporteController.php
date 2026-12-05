@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,10 +20,7 @@ class ReporteController extends Controller
     // Subir documentos
     public function store(Request $request, Cita $cita): RedirectResponse
     {
-        abort_unless(
-            $cita->user_id === $request->user()->id,
-            403
-        );
+        Gate::authorize('subirReporte', $cita);
 
         $request->validate([
             'archivo' => [
@@ -43,7 +41,6 @@ class ReporteController extends Controller
 
         try {
             DB::transaction(function () use (
-                $request,
                 $cita,
                 $archivo,
                 $nombre,
@@ -52,10 +49,7 @@ class ReporteController extends Controller
                 // Comprobar que la cita continúa activa.
                 $citaActiva = Cita::findOrFail($cita->id);
 
-                abort_unless(
-                    $citaActiva->user_id === $request->user()->id,
-                    403
-                );
+                Gate::authorize('subirReporte', $citaActiva);
 
                 $ruta = $archivo->storeAs(
                     '',
@@ -96,12 +90,9 @@ class ReporteController extends Controller
         Request $request,
         Reporte $reporte
     ): StreamedResponse {
-        $cita = Cita::findOrFail($reporte->cita_id);
+        Cita::findOrFail($reporte->cita_id);
 
-        abort_unless(
-            $cita->user_id === $request->user()->id,
-            403
-        );
+        Gate::authorize('download', $reporte);
 
         abort_unless(
             Storage::disk('reportes')->exists($reporte->ruta),
@@ -124,15 +115,12 @@ class ReporteController extends Controller
         Request $request,
         Reporte $reporte
     ): RedirectResponse {
-        DB::transaction(function () use ($request, $reporte) {
+        DB::transaction(function () use ($reporte) {
             $reporteActual = Reporte::findOrFail($reporte->id);
 
-            $cita = Cita::findOrFail($reporteActual->cita_id);
+            Cita::findOrFail($reporteActual->cita_id);
 
-            abort_unless(
-                $cita->user_id === $request->user()->id,
-                403
-            );
+            Gate::authorize('delete', $reporteActual);
 
             if (Storage::disk('reportes')->exists($reporteActual->ruta)) {
                 if (! Storage::disk('reportes')->delete($reporteActual->ruta)) {

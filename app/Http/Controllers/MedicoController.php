@@ -6,6 +6,7 @@ use App\Models\Cita;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -68,24 +69,18 @@ class MedicoController extends Controller
         Request $request,
         Cita $cita
     ): RedirectResponse {
-        $medico = $request->user();
-
-        abort_unless($medico->isDoctor(), 403);
+        Gate::authorize('actualizarEstado', $cita);
 
         $datos = $request->validate([
             'estado' => ['required', 'in:confirmada,atendida'],
         ]);
 
-        DB::transaction(function () use ($medico, $cita, $datos) {
+        DB::transaction(function () use ($cita, $datos) {
             // Comprobar que la cita continúa activa.
             $cita = Cita::findOrFail($cita->id);
 
-            abort_unless(
-                $cita->servicio()
-                    ->where('medico_id', $medico->id)
-                    ->exists(),
-                403
-            );
+            // Comprobar nuevamente la autorización.
+            Gate::authorize('actualizarEstado', $cita);
 
             $transiciones = [
                 'pendiente' => 'confirmada',

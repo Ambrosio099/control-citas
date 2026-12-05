@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,8 @@ class CitaController extends Controller
 {
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Cita::class);
+
         $citas = $request->user()->citas()->with('servicio')
             ->orderBy('fecha_hora')->get()
             ->map(fn ($c) => [
@@ -37,6 +40,8 @@ class CitaController extends Controller
 
     public function create(): Response
     {
+        Gate::authorize('create', Cita::class);
+
         return Inertia::render('citas/Create', [
             'servicios' => Servicio::orderBy('nombre')
                 ->get(['id', 'nombre', 'duracion_minutos']),
@@ -45,6 +50,8 @@ class CitaController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', Cita::class);
+
         $datos = $request->validate([
             'servicio_id' => ['required', 'integer', 'exists:servicios,id'],
             'fecha_hora' => ['required', 'date_format:Y-m-d H:i:s', 'after:now'],
@@ -89,7 +96,7 @@ class CitaController extends Controller
 
     public function show(Request $request, Cita $cita): Response
     {
-        abort_unless($cita->user_id === $request->user()->id, 403);
+        Gate::authorize('view', $cita);
 
         $cita->load(['servicio', 'reportes']);
 
@@ -115,7 +122,7 @@ class CitaController extends Controller
 
     public function edit(Request $request, Cita $cita): Response
     {
-        abort_unless($cita->user_id === $request->user()->id, 403);
+        Gate::authorize('update', $cita);
 
         return Inertia::render('citas/Edit', [
             'cita' => [
@@ -131,7 +138,7 @@ class CitaController extends Controller
 
     public function update(Request $request, Cita $cita): RedirectResponse
     {
-        abort_unless($cita->user_id === $request->user()->id, 403);
+        Gate::authorize('update', $cita);
 
         $datos = $request->validate([
             'servicio_id' => ['required', 'integer', 'exists:servicios,id'],
@@ -141,14 +148,11 @@ class CitaController extends Controller
             'fecha_hora.after' => 'La cita debe ser en una fecha futura.',
         ]);
 
-        DB::transaction(function () use ($request, $datos, $cita) {
+        DB::transaction(function () use ($datos, $cita) {
             // Verificar que la cita continúa activa.
             $citaActiva = Cita::findOrFail($cita->id);
 
-            abort_unless(
-                $citaActiva->user_id === $request->user()->id,
-                403
-            );
+            Gate::authorize('update', $citaActiva);
 
             $servicio = Servicio::findOrFail((int) $datos['servicio_id']);
 
@@ -170,6 +174,8 @@ class CitaController extends Controller
 
     public function disponibilidad(Request $request): JsonResponse
     {
+        Gate::authorize('create', Cita::class);
+
         $datos = $request->validate([
             'servicio_id' => ['required', 'integer', 'exists:servicios,id'],
             'fecha' => ['required', 'date_format:Y-m-d'],
@@ -187,7 +193,7 @@ class CitaController extends Controller
         if (! empty($datos['cita_id'])) {
             $cita = Cita::findOrFail((int) $datos['cita_id']);
 
-            abort_unless($cita->user_id === $request->user()->id, 403);
+            Gate::authorize('update', $cita);
 
             $consulta->where('id', '!=', $cita->id);
         }
@@ -287,19 +293,13 @@ class CitaController extends Controller
 
     public function destroy(Request $request, Cita $cita): RedirectResponse
     {
-        abort_unless(
-            $cita->user_id === $request->user()->id,
-            403
-        );
+        Gate::authorize('delete', $cita);
 
-        DB::transaction(function () use ($request, $cita) {
+        DB::transaction(function () use ($cita) {
             // Comprobar que la cita continúa activa.
             $citaActiva = Cita::findOrFail($cita->id);
 
-            abort_unless(
-                $citaActiva->user_id === $request->user()->id,
-                403
-            );
+            Gate::authorize('delete', $citaActiva);
 
             $citaActiva->load('reportes');
 
