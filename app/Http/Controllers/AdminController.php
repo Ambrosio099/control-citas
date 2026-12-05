@@ -113,8 +113,7 @@ class AdminController extends Controller
 
                 if ($servicio->medico()->exists()) {
                     throw ValidationException::withMessages([
-                        'servicio_id' =>
-                            'Este servicio ya tiene un médico asignado.',
+                        'servicio_id' => 'Este servicio ya tiene un médico asignado.',
                     ]);
                 }
             }
@@ -176,8 +175,7 @@ class AdminController extends Controller
                 && $servicio->citas()->exists()
             ) {
                 throw ValidationException::withMessages([
-                    'duracion_minutos' =>
-                        'No puedes modificar la duración de un servicio que tiene citas registradas.',
+                    'duracion_minutos' => 'No puedes modificar la duración de un servicio que tiene citas registradas.',
                 ]);
             }
 
@@ -205,8 +203,7 @@ class AdminController extends Controller
                     ->where('role', 'doctor'),
             ],
         ], [
-            'medico_id.exists' =>
-                'El usuario seleccionado no es un médico válido.',
+            'medico_id.exists' => 'El usuario seleccionado no es un médico válido.',
         ]);
 
         DB::transaction(function () use ($datos, $servicio) {
@@ -227,8 +224,7 @@ class AdminController extends Controller
                 && $servicio->citas()->exists()
             ) {
                 throw ValidationException::withMessages([
-                    'medico_id' =>
-                        'No puedes cambiar o retirar al médico de un servicio que tiene citas registradas.',
+                    'medico_id' => 'No puedes cambiar o retirar al médico de un servicio que tiene citas registradas.',
                 ]);
             }
 
@@ -240,8 +236,7 @@ class AdminController extends Controller
 
                 if ($ocupado) {
                     throw ValidationException::withMessages([
-                        'medico_id' =>
-                            'Este médico ya tiene otro servicio asignado.',
+                        'medico_id' => 'Este médico ya tiene otro servicio asignado.',
                     ]);
                 }
             }

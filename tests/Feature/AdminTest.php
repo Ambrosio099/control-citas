@@ -266,8 +266,6 @@ test('no se puede asignar un paciente como medico', function () {
     expect($servicio->fresh()->medico_id)->toBeNull();
 });
 
-
-
 // 16. Un médico no puede tener dos servicios asignados.
 test('un medico no puede tener dos servicios asignados', function () {
     $admin = crearAdminPrueba();
