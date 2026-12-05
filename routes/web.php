@@ -12,8 +12,9 @@ use Inertia\Inertia;
 // Página principal.
 Route::inertia('/', 'Welcome')->name('home');
 
-// Rutas para usuarios autenticados y verificados.
-Route::middleware(['auth', 'verified'])->group(function () {
+// Rutas para usuarios autenticados.
+// La verificación de correo es opcional.
+Route::middleware(['auth'])->group(function () {
 
     // Dashboard según el rol.
     Route::get('dashboard', function (Request $request) {

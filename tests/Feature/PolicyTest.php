@@ -152,36 +152,45 @@ test('el medico no puede eliminar documentos del paciente', function () {
     )->toBeTrue();
 });
 
-test('un paciente no verificado no puede consultar su cita', function () {
+test('un paciente no verificado puede gestionar su cita', function ($permiso) {
     $this->propietario->forceFill([
         'email_verified_at' => null,
     ])->save();
 
     expect(
         Gate::forUser($this->propietario)
-            ->denies('view', $this->cita)
+            ->allows($permiso, $this->cita)
     )->toBeTrue();
-});
+})->with([
+    'view',
+    'update',
+    'delete',
+    'subirReporte',
+]);
 
-test('un paciente no verificado no puede descargar sus documentos', function () {
+test('un paciente no verificado puede gestionar sus documentos', function ($permiso) {
     $this->propietario->forceFill([
         'email_verified_at' => null,
     ])->save();
 
     expect(
         Gate::forUser($this->propietario)
-            ->denies('download', $this->reporte)
+            ->allows($permiso, $this->reporte)
     )->toBeTrue();
-});
+})->with([
+    'view',
+    'download',
+    'delete',
+]);
 
-test('un medico no verificado no puede cambiar estados', function () {
+test('un medico no verificado puede cambiar estados de sus citas', function () {
     $this->medico->forceFill([
         'email_verified_at' => null,
     ])->save();
 
     expect(
         Gate::forUser($this->medico)
-            ->denies('actualizarEstado', $this->cita)
+            ->allows('actualizarEstado', $this->cita)
     )->toBeTrue();
 });
 
@@ -223,5 +232,58 @@ test('un paciente verificado puede agendar citas', function () {
     expect(
         Gate::forUser($this->propietario)
             ->allows('create', Cita::class)
+    )->toBeTrue();
+});
+
+test('un paciente no verificado puede agendar citas', function () {
+    $this->propietario->forceFill([
+        'email_verified_at' => null,
+    ])->save();
+
+    expect(
+        Gate::forUser($this->propietario)
+            ->allows('create', Cita::class)
+    )->toBeTrue();
+});
+
+test('un paciente no verificado no puede acceder a citas ajenas', function ($permiso) {
+    $this->otroPaciente->forceFill([
+        'email_verified_at' => null,
+    ])->save();
+
+    expect(
+        Gate::forUser($this->otroPaciente)
+            ->denies($permiso, $this->cita)
+    )->toBeTrue();
+})->with([
+    'view',
+    'update',
+    'delete',
+    'subirReporte',
+]);
+
+test('un paciente no verificado no puede acceder a documentos ajenos', function ($permiso) {
+    $this->otroPaciente->forceFill([
+        'email_verified_at' => null,
+    ])->save();
+
+    expect(
+        Gate::forUser($this->otroPaciente)
+            ->denies($permiso, $this->reporte)
+    )->toBeTrue();
+})->with([
+    'view',
+    'download',
+    'delete',
+]);
+
+test('un medico no verificado no puede cambiar estados de citas ajenas', function () {
+    $this->otroMedico->forceFill([
+        'email_verified_at' => null,
+    ])->save();
+
+    expect(
+        Gate::forUser($this->otroMedico)
+            ->denies('actualizarEstado', $this->cita)
     )->toBeTrue();
 });

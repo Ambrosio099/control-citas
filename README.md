@@ -40,7 +40,8 @@ El sistema busca facilitar la gestión de consultas médicas, evitar conflictos 
 ### Pacientes
 
 - Registro e inicio de sesión.
-- Verificación de correo electrónico.
+- Verificación opcional de correo electrónico.
+- Acceso al sistema sin necesidad de verificar previamente el correo.
 - Recuperación de contraseña.
 - Consulta de servicios médicos.
 - Selección de horarios disponibles.
@@ -97,7 +98,7 @@ La relación entre médicos y especialidades utiliza una tabla pivote que permit
 El proyecto incorpora diferentes mecanismos de protección:
 
 - Autenticación mediante Laravel Fortify.
-- Verificación de correo electrónico.
+- Verificación opcional de correo electrónico mediante enlaces firmados.
 - Contraseñas protegidas mediante hashing.
 - Protección CSRF.
 - Middleware para controlar roles.
@@ -112,6 +113,22 @@ El proyecto incorpora diferentes mecanismos de protección:
 - Prevención de citas duplicadas y horarios superpuestos.
 
 Los documentos médicos no se almacenan en directorios públicos.
+
+La autenticación es obligatoria para acceder a las funcionalidades privadas del sistema.
+
+## Verificación de correo electrónico
+
+El sistema permite verificar voluntariamente la dirección de correo electrónico mediante Laravel Fortify.
+
+Al registrar una cuenta, se envía una notificación con un enlace de verificación.
+
+Los usuarios pueden utilizar el sistema sin completar este proceso.
+
+La verificación opcional facilita las demostraciones académicas y las pruebas del sistema.
+
+Las restricciones de acceso por roles, propiedad de los recursos y autorización de documentos permanecen activas independientemente del estado de verificación del correo.
+
+Una dirección no verificada no garantiza que el correo electrónico pertenezca al usuario registrado.
 
 ## Integridad de archivos
 
@@ -208,13 +225,21 @@ Abrir en el navegador:
 
     http://localhost:8000
 
+Los pacientes pueden registrar una cuenta y acceder al sistema sin necesidad de verificar previamente su correo electrónico.
+
 ## Configuración del correo electrónico
 
 El sistema utiliza SMTP para enviar confirmaciones de citas y correos de verificación.
 
 Las credenciales deben configurarse en el archivo .env.
 
-No se deben publicar contraseñas, claves de aplicación ni credenciales SMTP en el repositorio.
+Para realizar demostraciones locales sin enviar correos reales, se puede utilizar el controlador de correo log:
+
+    MAIL_MAILER=log
+
+Esta configuración registra los mensajes de correo en los logs de Laravel en lugar de enviarlos a sus destinatarios.
+
+No se deben publicar contraseñas, claves de aplicación, registros privados ni credenciales SMTP en el repositorio.
 
 ## Compilación de producción
 
@@ -234,7 +259,10 @@ Las pruebas incluyen:
 - Protección de documentos privados.
 - Administración de servicios.
 - Relaciones entre modelos.
-- Verificación de correo.
+- Verificación opcional de correo electrónico.
+- Validación de enlaces de verificación.
+- Acceso al sistema mediante cuentas no verificadas.
+- Protección de recursos ajenos independientemente del estado de verificación.
 - Eliminación lógica.
 - Integridad de archivos.
 - Optimización de consultas.
@@ -272,7 +300,11 @@ Control Citas es un proyecto académico.
 
 Las demostraciones deben realizarse con información ficticia.
 
+La verificación opcional del correo electrónico facilita las pruebas académicas, pero no garantiza la titularidad de las direcciones registradas.
+
 Su utilización en un entorno médico real requeriría una evaluación adicional de seguridad, infraestructura, privacidad y cumplimiento normativo.
+
+También sería necesario evaluar la obligatoriedad de verificar las direcciones de correo antes de enviar información médica o personal.
 
 ## Documentación oficial
 
@@ -289,5 +321,3 @@ Su utilización en un entorno médico real requeriría una evaluación adicional
 Josue Uriel Quiñones Camacho
 
 Universidad de Guadalajara — CUCEI
-
-Proyecto final de Programación para Internet, 2026.

@@ -1,37 +1,60 @@
 <?php
 
+use App\Models\Servicio;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 
 uses(RefreshDatabase::class);
 
-test('un usuario no verificado no puede entrar al dashboard', function () {
+test('un usuario no verificado puede entrar al dashboard', function () {
     $usuario = User::factory()->unverified()->create();
 
     $this->actingAs($usuario)
         ->get('/dashboard')
-        ->assertRedirect(route('verification.notice'));
+        ->assertOk();
 });
 
-test('un usuario no verificado no puede consultar sus citas', function () {
+test('un usuario no verificado puede consultar sus citas', function () {
     $usuario = User::factory()->unverified()->create();
 
     $this->actingAs($usuario)
         ->get('/citas')
-        ->assertRedirect(route('verification.notice'));
+        ->assertOk();
 });
 
-test('un usuario no verificado no puede agendar citas', function () {
+test('un usuario no verificado puede agendar citas', function () {
+    Mail::fake();
+
     $usuario = User::factory()->unverified()->create();
 
-    $this->actingAs($usuario)
-        ->post('/citas', [])
-        ->assertRedirect(route('verification.notice'));
+    $servicio = Servicio::create([
+        'nombre' => 'Consulta general',
+        'duracion_minutos' => 30,
+        'precio' => 400,
+    ]);
 
-    $this->assertDatabaseCount('citas', 0);
+    $fecha = now()->addDays(2)->setTime(10, 0);
+
+    $this->actingAs($usuario)
+        ->post('/citas', [
+            'servicio_id' => $servicio->id,
+            'fecha_hora' => $fecha->format('Y-m-d H:i:s'),
+            'notas' => 'Cita de prueba sin correo verificado',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('citas', [
+        'user_id' => $usuario->id,
+        'servicio_id' => $servicio->id,
+        'estado' => 'pendiente',
+    ]);
+
+    expect($usuario->fresh()->hasVerifiedEmail())->toBeFalse();
 });
 
 test('un usuario no verificado puede abrir la pantalla de verificacion', function () {
@@ -175,7 +198,7 @@ test('un usuario no puede verificar la cuenta de otra persona', function () {
     expect($otroUsuario->fresh()->hasVerifiedEmail())->toBeFalse();
 });
 
-test('cambiar el correo requiere verificar nuevamente la cuenta', function () {
+test('cambiar el correo no impide seguir utilizando el sistema', function () {
     Notification::fake();
 
     $usuario = User::factory()->create();
@@ -193,5 +216,5 @@ test('cambiar el correo requiere verificar nuevamente la cuenta', function () {
     expect($usuario->hasVerifiedEmail())->toBeFalse();
 
     $this->get('/citas')
-        ->assertRedirect(route('verification.notice'));
+        ->assertOk();
 });
