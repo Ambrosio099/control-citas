@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\ConfirmacionCita;
 use App\Models\Cita;
 use App\Models\Servicio;
+use App\Services\ArchivoPrivadoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -291,33 +291,30 @@ class CitaController extends Controller
         }
     }
 
-    public function destroy(Request $request, Cita $cita): RedirectResponse
-    {
+    public function destroy(
+        Request $request,
+        Cita $cita,
+        ArchivoPrivadoService $archivos
+    ): RedirectResponse {
         Gate::authorize('delete', $cita);
 
-        DB::transaction(function () use ($cita) {
-            // Comprobar que la cita continúa activa.
+        DB::transaction(function () use ($cita, $archivos) {
             $citaActiva = Cita::findOrFail($cita->id);
 
             Gate::authorize('delete', $citaActiva);
 
             $citaActiva->load('reportes');
 
-            // Eliminar los documentos físicos.
             foreach ($citaActiva->reportes as $reporte) {
-                if (Storage::disk('reportes')->exists($reporte->ruta)) {
-                    if (! Storage::disk('reportes')->delete($reporte->ruta)) {
-                        throw ValidationException::withMessages([
-                            'cita' => 'No se pudieron eliminar los documentos de la cita.',
-                        ]);
-                    }
-                }
+                $ruta = $reporte->ruta;
+
+                $archivos->eliminarReporte($reporte);
+
+                DB::afterCommit(function () use ($archivos, $ruta) {
+                    $archivos->procesarEliminacion($ruta);
+                });
             }
 
-            // Eliminar los registros de los documentos.
-            $citaActiva->reportes()->delete();
-
-            // Eliminar lógicamente la cita.
             $citaActiva->delete();
         });
 

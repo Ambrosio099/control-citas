@@ -5,10 +5,14 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\Cita;
+use App\Models\Reporte;
+use App\Services\ArchivoPrivadoService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -46,15 +50,39 @@ class ProfileController extends Controller
     /**
      * Delete the user's profile.
      */
-    public function destroy(ProfileDeleteRequest $request): RedirectResponse
-    {
+    public function destroy(
+        ProfileDeleteRequest $request,
+        ArchivoPrivadoService $archivos
+    ): RedirectResponse {
         $user = $request->user();
 
         Auth::logout();
 
-        $user->delete();
+        DB::transaction(function () use ($user, $archivos) {
+            $reportes = Reporte::query()
+                ->whereIn(
+                    'cita_id',
+                    Cita::withTrashed()
+                        ->where('user_id', $user->id)
+                        ->select('id')
+                )
+                ->get();
+
+            foreach ($reportes as $reporte) {
+                $ruta = $reporte->ruta;
+
+                $archivos->eliminarReporte($reporte);
+
+                DB::afterCommit(function () use ($archivos, $ruta) {
+                    $archivos->procesarEliminacion($ruta);
+                });
+            }
+
+            $user->delete();
+        });
 
         $request->session()->invalidate();
+
         $request->session()->regenerateToken();
 
         return redirect('/');

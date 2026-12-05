@@ -4,12 +4,12 @@ use App\Models\Cita;
 use App\Models\Reporte;
 use App\Models\Servicio;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-uses(RefreshDatabase::class);
+uses(DatabaseMigrations::class);
 
 beforeEach(function () {
     Storage::fake('reportes');

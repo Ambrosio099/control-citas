@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ArchivoPendienteEliminacion;
 use App\Models\Cita;
 use App\Models\Reporte;
+use App\Services\ArchivoPrivadoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -17,9 +20,11 @@ use Throwable;
 
 class ReporteController extends Controller
 {
-    // Subir documentos
-    public function store(Request $request, Cita $cita): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        Cita $cita,
+        ArchivoPrivadoService $archivos
+    ): RedirectResponse {
         Gate::authorize('subirReporte', $cita);
 
         $request->validate([
@@ -35,7 +40,13 @@ class ReporteController extends Controller
 
         abort_unless($archivo instanceof UploadedFile, 422);
 
-        $nombre = Str::random(40).'.'.$archivo->extension();
+        $extension = $archivo->extension();
+
+        if (! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
+            throw ValidationException::withMessages([
+                'archivo' => 'El formato del documento no es valido.',
+            ]);
+        }
 
         $ruta = null;
 
@@ -43,21 +54,33 @@ class ReporteController extends Controller
             DB::transaction(function () use (
                 $cita,
                 $archivo,
-                $nombre,
+                $extension,
                 &$ruta
             ) {
-                // Comprobar que la cita continúa activa.
                 $citaActiva = Cita::findOrFail($cita->id);
 
                 Gate::authorize('subirReporte', $citaActiva);
 
-                $ruta = $archivo->storeAs(
+                $disco = Storage::disk('reportes');
+
+                do {
+                    $nombre = Str::random(40).'.'.$extension;
+                } while (
+                    Reporte::query()->where('ruta', $nombre)->exists()
+                    || ArchivoPendienteEliminacion::query()
+                        ->where('ruta', $nombre)->exists()
+                    || $disco->exists($nombre)
+                );
+
+                $ruta = $nombre;
+
+                $resultado = $archivo->storeAs(
                     '',
                     $nombre,
                     'reportes'
                 );
 
-                if ($ruta === false) {
+                if ($resultado !== $ruta) {
                     throw ValidationException::withMessages([
                         'archivo' => 'No se pudo guardar el documento.',
                     ]);
@@ -73,7 +96,21 @@ class ReporteController extends Controller
             });
         } catch (Throwable $e) {
             if (is_string($ruta)) {
-                Storage::disk('reportes')->delete($ruta);
+                try {
+                    DB::transaction(function () use ($archivos, $ruta) {
+                        if (! Reporte::query()->where('ruta', $ruta)->exists()) {
+                            $archivos->registrarEliminacion($ruta);
+
+                            DB::afterCommit(function () use ($archivos, $ruta) {
+                                $archivos->procesarEliminacion($ruta);
+                            });
+                        }
+                    });
+                } catch (Throwable $errorLimpieza) {
+                    Log::warning('Fallo en la limpieza de un archivo privado.', [
+                        'error' => $errorLimpieza::class,
+                    ]);
+                }
             }
 
             throw $e;
@@ -85,7 +122,6 @@ class ReporteController extends Controller
         );
     }
 
-    // Descargar documentos
     public function download(
         Request $request,
         Reporte $reporte
@@ -110,32 +146,30 @@ class ReporteController extends Controller
         );
     }
 
-    // Eliminar documentos
     public function destroy(
         Request $request,
-        Reporte $reporte
+        Reporte $reporte,
+        ArchivoPrivadoService $archivos
     ): RedirectResponse {
-        DB::transaction(function () use ($reporte) {
+        DB::transaction(function () use ($reporte, $archivos) {
             $reporteActual = Reporte::findOrFail($reporte->id);
 
             Cita::findOrFail($reporteActual->cita_id);
 
             Gate::authorize('delete', $reporteActual);
 
-            if (Storage::disk('reportes')->exists($reporteActual->ruta)) {
-                if (! Storage::disk('reportes')->delete($reporteActual->ruta)) {
-                    throw ValidationException::withMessages([
-                        'reporte' => 'No se pudo eliminar el documento.',
-                    ]);
-                }
-            }
+            $ruta = $reporteActual->ruta;
 
-            $reporteActual->delete();
+            $archivos->eliminarReporte($reporteActual);
+
+            DB::afterCommit(function () use ($archivos, $ruta) {
+                $archivos->procesarEliminacion($ruta);
+            });
         });
 
         return back()->with(
             'success',
-            'Documento eliminado correctamente.'
+            'Documento retirado correctamente.'
         );
     }
 }
