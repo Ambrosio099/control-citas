@@ -185,7 +185,7 @@ class AdminController extends Controller
             if (
                 (int) $datos['duracion_minutos'] !==
                     (int) $servicio->duracion_minutos
-                && $servicio->citas()->exists()
+                && $servicio->citas()->withTrashed()->exists()
             ) {
                 throw ValidationException::withMessages([
                     'duracion_minutos' => 'No puedes modificar la duración de un servicio que tiene citas registradas.',
@@ -234,7 +234,7 @@ class AdminController extends Controller
             // Proteger la privacidad de las citas existentes.
             if (
                 $servicio->medico_id !== null
-                && $servicio->citas()->exists()
+                && $servicio->citas()->withTrashed()->exists()
             ) {
                 throw ValidationException::withMessages([
                     'medico_id' => 'No puedes cambiar o retirar al médico de un servicio que tiene citas registradas.',

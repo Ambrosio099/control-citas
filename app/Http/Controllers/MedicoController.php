@@ -77,7 +77,8 @@ class MedicoController extends Controller
         ]);
 
         DB::transaction(function () use ($medico, $cita, $datos) {
-            $cita->refresh();
+            // Comprobar que la cita continúa activa.
+            $cita = Cita::findOrFail($cita->id);
 
             abort_unless(
                 $cita->servicio()

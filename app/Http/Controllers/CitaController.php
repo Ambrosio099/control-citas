@@ -34,7 +34,8 @@ class CitaController extends Controller
     public function create(): Response
     {
         return Inertia::render('citas/Create', [
-            'servicios' => Servicio::orderBy('nombre')->get(['id', 'nombre', 'duracion_minutos']),
+            'servicios' => Servicio::orderBy('nombre')
+                ->get(['id', 'nombre', 'duracion_minutos']),
         ]);
     }
 
@@ -118,19 +119,27 @@ class CitaController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $datos, $cita) {
-            $cita->refresh();
+            // Verificar que la cita continúa activa.
+            $citaActiva = Cita::findOrFail($cita->id);
 
-            abort_unless($cita->user_id === $request->user()->id, 403);
+            abort_unless(
+                $citaActiva->user_id === $request->user()->id,
+                403
+            );
 
             $servicio = Servicio::findOrFail((int) $datos['servicio_id']);
 
             $inicio = Carbon::parse($datos['fecha_hora']);
 
-            $this->validarHorario($servicio, $inicio, $cita->id);
+            $this->validarHorario(
+                $servicio,
+                $inicio,
+                $citaActiva->id
+            );
 
             $datos['fecha_hora'] = $inicio->format('Y-m-d H:i:s');
 
-            $cita->update($datos);
+            $citaActiva->update($datos);
         });
 
         return redirect('/citas');
@@ -209,33 +218,33 @@ class CitaController extends Controller
 
         $cierre = $inicio->copy()->setTime(18, 0);
 
-        // Comprobar el horario de atención
+        // Comprobar el horario de atención.
         if ($inicio->lt($apertura) || $fin->gt($cierre)) {
             throw ValidationException::withMessages([
                 'fecha_hora' => 'La consulta debe realizarse dentro del horario de 9:00 a 18:00.',
             ]);
         }
 
-        // Comprobar intervalos de 15 minutos
+        // Comprobar intervalos de 15 minutos.
         if ($inicio->minute % 15 !== 0 || $inicio->second !== 0) {
             throw ValidationException::withMessages([
                 'fecha_hora' => 'Selecciona un horario en intervalos de 15 minutos.',
             ]);
         }
 
-        // Buscar citas del mismo servicio
+        // Buscar únicamente citas activas del mismo servicio.
         $consulta = Cita::query()
             ->where('servicio_id', $servicio->id)
             ->whereDate('fecha_hora', $inicio->toDateString());
 
-        // Ignorar la cita que estamos editando
+        // Ignorar la cita que estamos editando.
         if ($citaIgnorada !== null) {
             $consulta->where('id', '!=', $citaIgnorada);
         }
 
         $citas = $consulta->get();
 
-        // Comprobar superposiciones
+        // Comprobar superposiciones.
         foreach ($citas as $existente) {
             $inicioExistente = $existente->fecha_hora;
 
@@ -260,19 +269,34 @@ class CitaController extends Controller
             403
         );
 
-        $cita->load('reportes');
+        DB::transaction(function () use ($request, $cita) {
+            // Comprobar que la cita continúa activa.
+            $citaActiva = Cita::findOrFail($cita->id);
 
-        foreach ($cita->reportes as $reporte) {
-            if (Storage::disk('reportes')->exists($reporte->ruta)) {
-                if (! Storage::disk('reportes')->delete($reporte->ruta)) {
-                    return back()->withErrors([
-                        'cita' => 'No se pudieron eliminar los documentos de la cita.',
-                    ]);
+            abort_unless(
+                $citaActiva->user_id === $request->user()->id,
+                403
+            );
+
+            $citaActiva->load('reportes');
+
+            // Eliminar los documentos físicos.
+            foreach ($citaActiva->reportes as $reporte) {
+                if (Storage::disk('reportes')->exists($reporte->ruta)) {
+                    if (! Storage::disk('reportes')->delete($reporte->ruta)) {
+                        throw ValidationException::withMessages([
+                            'cita' => 'No se pudieron eliminar los documentos de la cita.',
+                        ]);
+                    }
                 }
             }
-        }
 
-        $cita->delete();
+            // Eliminar los registros de los documentos.
+            $citaActiva->reportes()->delete();
+
+            // Eliminar lógicamente la cita.
+            $citaActiva->delete();
+        });
 
         return back()->with(
             'success',

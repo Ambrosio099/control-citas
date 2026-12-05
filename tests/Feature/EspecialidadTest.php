@@ -554,7 +554,7 @@ test('las especialidades no modifican los servicios ni las citas', function () {
     ]);
 
     $servicioOriginal = $servicio->getAttributes();
-    $citaOriginal = $cita->getAttributes();
+    $citaOriginal = $cita->refresh()->getAttributes();
 
     $this->actingAs($admin)
         ->patch(

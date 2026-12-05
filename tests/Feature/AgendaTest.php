@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Cita;
 use App\Models\Servicio;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -252,7 +253,13 @@ test('libera el horario cuando se cancela una cita', function () {
     $this->delete("/citas/{$cita->id}")
         ->assertRedirect();
 
-    $this->assertDatabaseCount('citas', 0);
+    $this->assertSoftDeleted('citas', [
+        'id' => $cita->id,
+    ]);
+
+    $this->assertDatabaseCount('citas', 1);
+
+    expect(Cita::count())->toBe(0);
 
     $this->getJson($url)
         ->assertOk()
@@ -264,7 +271,11 @@ test('libera el horario cuando se cancela una cita', function () {
     $this->post('/citas', datosAgenda($servicio, '10:00'))
         ->assertRedirect('/citas');
 
-    $this->assertDatabaseCount('citas', 1);
+    $this->assertDatabaseCount('citas', 2);
+
+    expect(Cita::count())->toBe(1);
+
+    expect(Cita::onlyTrashed()->count())->toBe(1);
 });
 
 test('libera el horario anterior cuando se reprograma una cita', function () {

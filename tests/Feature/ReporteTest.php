@@ -241,7 +241,7 @@ test('elimina todos los documentos al cancelar una cita', function () {
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    $this->assertDatabaseMissing('citas', [
+    $this->assertSoftDeleted('citas', [
         'id' => $cita->id,
     ]);
 
@@ -276,7 +276,7 @@ test('cancelar una cita no elimina documentos de otras citas', function () {
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    $this->assertDatabaseMissing('citas', [
+    $this->assertSoftDeleted('citas', [
         'id' => $cita1->id,
     ]);
 

@@ -7,8 +7,10 @@ use App\Models\Reporte;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -37,24 +39,48 @@ class ReporteController extends Controller
 
         $nombre = Str::random(40).'.'.$archivo->extension();
 
-        $ruta = $archivo->storeAs('', $nombre, 'reportes');
-
-        if ($ruta === false) {
-            return back()->withErrors([
-                'archivo' => 'No se pudo guardar el documento.',
-            ]);
-        }
+        $ruta = null;
 
         try {
-            $cita->reportes()->create([
-                'nombre_original' => $archivo->getClientOriginalName(),
-                'nombre_archivo' => $nombre,
-                'ruta' => $ruta,
-                'tipo_mime' => $archivo->getMimeType(),
-                'tamano' => $archivo->getSize(),
-            ]);
+            DB::transaction(function () use (
+                $request,
+                $cita,
+                $archivo,
+                $nombre,
+                &$ruta
+            ) {
+                // Comprobar que la cita continúa activa.
+                $citaActiva = Cita::findOrFail($cita->id);
+
+                abort_unless(
+                    $citaActiva->user_id === $request->user()->id,
+                    403
+                );
+
+                $ruta = $archivo->storeAs(
+                    '',
+                    $nombre,
+                    'reportes'
+                );
+
+                if ($ruta === false) {
+                    throw ValidationException::withMessages([
+                        'archivo' => 'No se pudo guardar el documento.',
+                    ]);
+                }
+
+                $citaActiva->reportes()->create([
+                    'nombre_original' => $archivo->getClientOriginalName(),
+                    'nombre_archivo' => $nombre,
+                    'ruta' => $ruta,
+                    'tipo_mime' => $archivo->getMimeType(),
+                    'tamano' => $archivo->getSize(),
+                ]);
+            });
         } catch (Throwable $e) {
-            Storage::disk('reportes')->delete($ruta);
+            if (is_string($ruta)) {
+                Storage::disk('reportes')->delete($ruta);
+            }
 
             throw $e;
         }
@@ -70,8 +96,10 @@ class ReporteController extends Controller
         Request $request,
         Reporte $reporte
     ): StreamedResponse {
+        $cita = Cita::findOrFail($reporte->cita_id);
+
         abort_unless(
-            $reporte->cita->user_id === $request->user()->id,
+            $cita->user_id === $request->user()->id,
             403
         );
 
@@ -96,20 +124,26 @@ class ReporteController extends Controller
         Request $request,
         Reporte $reporte
     ): RedirectResponse {
-        abort_unless(
-            $reporte->cita->user_id === $request->user()->id,
-            403
-        );
+        DB::transaction(function () use ($request, $reporte) {
+            $reporteActual = Reporte::findOrFail($reporte->id);
 
-        if (Storage::disk('reportes')->exists($reporte->ruta)) {
-            if (! Storage::disk('reportes')->delete($reporte->ruta)) {
-                return back()->withErrors([
-                    'reporte' => 'No se pudo eliminar el documento.',
-                ]);
+            $cita = Cita::findOrFail($reporteActual->cita_id);
+
+            abort_unless(
+                $cita->user_id === $request->user()->id,
+                403
+            );
+
+            if (Storage::disk('reportes')->exists($reporteActual->ruta)) {
+                if (! Storage::disk('reportes')->delete($reporteActual->ruta)) {
+                    throw ValidationException::withMessages([
+                        'reporte' => 'No se pudo eliminar el documento.',
+                    ]);
+                }
             }
-        }
 
-        $reporte->delete();
+            $reporteActual->delete();
+        });
 
         return back()->with(
             'success',
