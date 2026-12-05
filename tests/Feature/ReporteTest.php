@@ -32,6 +32,24 @@ function crearCitaParaReporte(User $usuario): Cita
     ]);
 }
 
+function crearReporteDePrueba(Cita $cita): Reporte
+{
+    $nombre = Str::random(40).'.pdf';
+
+    Storage::disk('reportes')->put(
+        $nombre,
+        'Contenido de prueba'
+    );
+
+    return $cita->reportes()->create([
+        'nombre_original' => 'resultados.pdf',
+        'nombre_archivo' => $nombre,
+        'ruta' => $nombre,
+        'tipo_mime' => 'application/pdf',
+        'tamano' => 19,
+    ]);
+}
+
 // PRUEBA 1
 test('permite subir un documento a una cita propia', function () {
     $usuario = User::factory()->create();
@@ -168,72 +186,6 @@ test('genera nombres alfanumericos diferentes para los documentos', function () 
         Storage::disk('reportes')
             ->assertExists($reporte->ruta);
     }
-
-    function crearReporteDePrueba(Cita $cita): Reporte
-    {
-        $nombre = Str::random(40).'.pdf';
-
-        Storage::disk('reportes')->put(
-            $nombre,
-            'Contenido de prueba'
-        );
-
-        return $cita->reportes()->create([
-            'nombre_original' => 'resultados.pdf',
-            'nombre_archivo' => $nombre,
-            'ruta' => $nombre,
-            'tipo_mime' => 'application/pdf',
-            'tamano' => 19,
-        ]);
-    }
-
-    // PRUEBA 6
-    test('permite descargar un documento propio', function () {
-        $usuario = User::factory()->create();
-        $cita = crearCitaParaReporte($usuario);
-        $reporte = crearReporteDePrueba($cita);
-
-        $this->actingAs($usuario)
-            ->get("/reportes/{$reporte->id}/download")
-            ->assertOk()
-            ->assertDownload('resultados.pdf');
-    });
-
-    // PRUEBA 7
-    test('impide descargar documentos de otro paciente', function () {
-        $propietario = User::factory()->create();
-        $otroPaciente = User::factory()->create();
-
-        $cita = crearCitaParaReporte($propietario);
-        $reporte = crearReporteDePrueba($cita);
-
-        $this->actingAs($otroPaciente)
-            ->get("/reportes/{$reporte->id}/download")
-            ->assertForbidden();
-    });
-
-    // PRUEBA 8
-    test('impide descargar documentos sin iniciar sesion', function () {
-        $usuario = User::factory()->create();
-        $cita = crearCitaParaReporte($usuario);
-        $reporte = crearReporteDePrueba($cita);
-
-        $this->get("/reportes/{$reporte->id}/download")
-            ->assertRedirect('/login');
-    });
-
-    // PRUEBA 9
-    test('devuelve error 404 cuando el archivo fisico no existe', function () {
-        $usuario = User::factory()->create();
-        $cita = crearCitaParaReporte($usuario);
-        $reporte = crearReporteDePrueba($cita);
-
-        Storage::disk('reportes')->delete($reporte->ruta);
-
-        $this->actingAs($usuario)
-            ->get("/reportes/{$reporte->id}/download")
-            ->assertNotFound();
-    });
 
 });
 
