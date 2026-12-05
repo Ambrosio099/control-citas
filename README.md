@@ -1,4 +1,3 @@
-
 # Control Citas
 
 Sistema web para la gestión de citas médicas, desarrollado como proyecto final de la materia Programación para Internet.
