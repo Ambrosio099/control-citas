@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cita;
+use App\Models\Especialidad;
 use App\Models\Servicio;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -46,8 +47,9 @@ class AdminController extends Controller
                     'total_citas' => $paciente->citas_count,
                 ])->values(),
 
+            // Consultar médicos y sus especialidades.
             'medicos' => User::where('role', 'doctor')
-                ->with('servicio')
+                ->with(['servicio', 'especialidades'])
                 ->orderBy('name')
                 ->get()
                 ->map(fn ($medico) => [
@@ -55,8 +57,15 @@ class AdminController extends Controller
                     'nombre' => $medico->name,
                     'email' => $medico->email,
                     'servicio' => $medico->servicio?->nombre,
+                    'especialidades' => $medico->especialidades
+                        ->map(fn ($especialidad) => [
+                            'id' => $especialidad->id,
+                            'nombre' => $especialidad->nombre,
+                            'principal' => (bool) $especialidad->pivot->getAttribute('principal'),
+                        ])->values(),
                 ])->values(),
 
+            // Consultar servicios registrados.
             'servicios' => Servicio::with('medico')
                 ->withCount('citas')
                 ->orderBy('nombre')
@@ -79,6 +88,10 @@ class AdminController extends Controller
                 ->whereDoesntHave('servicio')
                 ->orderBy('name')
                 ->get(['id', 'name']),
+
+            // Catálogo de especialidades disponibles.
+            'especialidadesDisponibles' => Especialidad::orderBy('nombre')
+                ->get(['id', 'nombre']),
         ]);
     }
 
@@ -257,6 +270,85 @@ class AdminController extends Controller
         return redirect()
             ->route('admin.index')
             ->with('success', 'Asignación actualizada correctamente.');
+    }
+
+    // Administrar las especialidades de un médico.
+    public function actualizarEspecialidades(
+        Request $request,
+        User $medico
+    ): RedirectResponse {
+        abort_unless($request->user()->isAdmin(), 403);
+
+        abort_unless($medico->isDoctor(), 404);
+
+        $datos = $request->validate([
+            'especialidades' => [
+                'present',
+                'array',
+            ],
+            'especialidades.*' => [
+                'required',
+                'integer',
+                'distinct',
+                'exists:especialidades,id',
+            ],
+            'principal_id' => [
+                'present',
+                'nullable',
+                'integer',
+                'exists:especialidades,id',
+            ],
+        ], [
+            'especialidades.present' => 'Debes enviar la selección de especialidades.',
+            'especialidades.array' => 'La selección de especialidades no es válida.',
+            'especialidades.*.distinct' => 'No puedes seleccionar una especialidad dos veces.',
+            'especialidades.*.exists' => 'Una de las especialidades seleccionadas no existe.',
+            'principal_id.exists' => 'La especialidad principal no existe.',
+        ]);
+
+        $especialidades = array_map(
+            'intval',
+            $datos['especialidades']
+        );
+
+        $principalId = $datos['principal_id'] !== null
+            ? (int) $datos['principal_id']
+            : null;
+
+        // La especialidad principal debe estar seleccionada.
+        if (
+            $principalId !== null
+            && ! in_array($principalId, $especialidades, true)
+        ) {
+            throw ValidationException::withMessages([
+                'principal_id' => 'La especialidad principal debe pertenecer a las especialidades seleccionadas.',
+            ]);
+        }
+
+        DB::transaction(function () use (
+            $medico,
+            $especialidades,
+            $principalId
+        ) {
+            $medico->refresh();
+
+            abort_unless($medico->isDoctor(), 404);
+
+            $asociaciones = [];
+
+            foreach ($especialidades as $especialidadId) {
+                $asociaciones[$especialidadId] = [
+                    'principal' => $especialidadId === $principalId,
+                ];
+            }
+
+            // Sincronizar las asociaciones de la tabla pivote.
+            $medico->especialidades()->sync($asociaciones);
+        });
+
+        return redirect()
+            ->route('admin.index')
+            ->with('success', 'Especialidades actualizadas correctamente.');
     }
 
     /**

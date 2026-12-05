@@ -135,6 +135,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             [AdminController::class, 'asignarMedico']
         )->name('admin.servicios.medico');
 
+        Route::patch('/admin/medicos/{medico}/especialidades', [AdminController::class, 'actualizarEspecialidades'])
+            ->name('admin.medicos.especialidades');
+
     });
 
 });

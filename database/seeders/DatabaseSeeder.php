@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             ServicioSeeder::class,
             UsuarioSeeder::class,
+            EspecialidadSeeder::class,
         ]);
     }
 }

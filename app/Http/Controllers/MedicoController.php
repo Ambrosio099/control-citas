@@ -18,6 +18,9 @@ class MedicoController extends Controller
 
         abort_unless($medico->isDoctor(), 403);
 
+        // Cargar servicio y especialidades del médico.
+        $medico->load(['servicio', 'especialidades']);
+
         $servicio = $medico->servicio;
 
         $citas = $servicio?->citas()
@@ -28,6 +31,15 @@ class MedicoController extends Controller
         return Inertia::render('medico/Index', [
             'medico' => $medico->name,
             'servicio' => $servicio?->nombre,
+
+            // Especialidades del médico autenticado.
+            'especialidades' => $medico->especialidades
+                ->map(fn ($especialidad) => [
+                    'id' => $especialidad->id,
+                    'nombre' => $especialidad->nombre,
+                    'principal' => (bool) $especialidad->pivot
+                        ->getAttribute('principal'),
+                ])->values(),
 
             'total' => $citas->count(),
 

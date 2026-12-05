@@ -6,6 +6,11 @@ import AppLayout from '@/layouts/AppLayout.vue';
 defineProps<{
     medico: string;
     servicio: string | null;
+    especialidades: Array<{
+        id: number;
+        nombre: string;
+        principal: boolean;
+    }>;
     total: number;
     hoy: number;
     pendientes: number;
@@ -72,6 +77,48 @@ function cambiarEstado(id: number, estado: 'confirmada' | 'atendida') {
                     {{ servicio ?? 'Sin servicio asignado' }}
                 </p>
             </div>
+
+            <!-- Especialidades del médico -->
+            <section class="space-y-4 rounded-xl border p-4">
+                <div>
+                    <h2 class="text-xl font-bold">Mis especialidades</h2>
+
+                    <p class="mt-1 text-sm text-gray-500">
+                        Consulta tus especialidades registradas.
+                    </p>
+                </div>
+
+                <p
+                    v-if="especialidades.length === 0"
+                    class="rounded-lg border p-3 text-sm text-gray-500"
+                >
+                    Todavía no tienes especialidades asignadas.
+                </p>
+
+                <div v-else class="grid gap-3 sm:grid-cols-2">
+                    <div
+                        v-for="especialidad in especialidades"
+                        :key="especialidad.id"
+                        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+                    >
+                        <span class="font-medium">
+                            {{ especialidad.nombre }}
+                        </span>
+
+                        <span
+                            v-if="especialidad.principal"
+                            class="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800"
+                        >
+                            Principal
+                        </span>
+                    </div>
+                </div>
+
+                <p class="text-sm text-gray-500">
+                    Las especialidades son administradas exclusivamente por el
+                    administrador.
+                </p>
+            </section>
 
             <!-- Estadísticas del médico -->
             <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">

@@ -3,6 +3,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import PacientesRegistrados from '@/components/PacientesRegistrados.vue';
+import EspecialidadesMedico from '@/components/EspecialidadesMedico.vue';
 
 type Servicio = {
     id: number;
@@ -37,6 +38,16 @@ defineProps<{
         nombre: string;
         email: string;
         servicio: string | null;
+        especialidades: Array<{
+            id: number;
+            nombre: string;
+            principal: boolean;
+        }>;
+    }>;
+
+    especialidadesDisponibles: Array<{
+        id: number;
+        nombre: string;
     }>;
 
     servicios: Servicio[];
@@ -326,6 +337,10 @@ function formatoPrecio(precio: number | string): string {
             </section>
             <!-- Administración de pacientes -->
             <PacientesRegistrados id="pacientes" :pacientes="pacientes" />
+            <EspecialidadesMedico
+                :medicos="medicos"
+                :especialidades-disponibles="especialidadesDisponibles"
+            />
             <!-- Administración de médicos -->
             <section id="medicos" class="space-y-4 rounded-xl border p-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
