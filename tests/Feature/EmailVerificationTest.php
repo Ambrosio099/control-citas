@@ -1,0 +1,197 @@
+<?php
+
+use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+
+uses(RefreshDatabase::class);
+
+test('un usuario no verificado no puede entrar al dashboard', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $this->actingAs($usuario)
+        ->get('/dashboard')
+        ->assertRedirect(route('verification.notice'));
+});
+
+test('un usuario no verificado no puede consultar sus citas', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $this->actingAs($usuario)
+        ->get('/citas')
+        ->assertRedirect(route('verification.notice'));
+});
+
+test('un usuario no verificado no puede agendar citas', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $this->actingAs($usuario)
+        ->post('/citas', [])
+        ->assertRedirect(route('verification.notice'));
+
+    $this->assertDatabaseCount('citas', 0);
+});
+
+test('un usuario no verificado puede abrir la pantalla de verificacion', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $this->actingAs($usuario)
+        ->get(route('verification.notice'))
+        ->assertOk()
+        ->assertInertia(fn ($pagina) => $pagina
+            ->component('auth/VerifyEmail')
+        );
+});
+
+test('un usuario verificado puede consultar sus citas', function () {
+    $usuario = User::factory()->create();
+
+    $this->actingAs($usuario)
+        ->get('/citas')
+        ->assertOk();
+});
+
+test('el registro envia una notificacion de verificacion', function () {
+    Notification::fake();
+
+    $this->post('/register', [
+        'name' => 'Paciente de prueba',
+        'email' => 'paciente@example.com',
+        'password' => 'PasswordSeguro123!',
+        'password_confirmation' => 'PasswordSeguro123!',
+    ])->assertSessionHasNoErrors();
+
+    $usuario = User::where('email', 'paciente@example.com')
+        ->firstOrFail();
+
+    expect($usuario->hasVerifiedEmail())->toBeFalse();
+
+    Notification::assertSentTo(
+        $usuario,
+        VerifyEmail::class
+    );
+});
+
+test('un usuario puede solicitar otro correo de verificacion', function () {
+    Notification::fake();
+
+    $usuario = User::factory()->unverified()->create();
+
+    $this->actingAs($usuario)
+        ->from(route('verification.notice'))
+        ->post(route('verification.send'))
+        ->assertRedirect(route('verification.notice'))
+        ->assertSessionHas('status', 'verification-link-sent');
+
+    Notification::assertSentTo(
+        $usuario,
+        VerifyEmail::class
+    );
+});
+
+test('un enlace valido verifica el correo del usuario', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $enlace = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        [
+            'id' => $usuario->id,
+            'hash' => sha1($usuario->email),
+        ]
+    );
+
+    $this->actingAs($usuario)
+        ->get($enlace)
+        ->assertRedirect();
+
+    expect($usuario->fresh()->hasVerifiedEmail())->toBeTrue();
+});
+
+test('un enlace manipulado no permite verificar el correo', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $enlace = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        [
+            'id' => $usuario->id,
+            'hash' => sha1($usuario->email),
+        ]
+    );
+
+    $enlace = str_replace(
+        sha1($usuario->email),
+        sha1('correo-falso@example.com'),
+        $enlace
+    );
+
+    $this->actingAs($usuario)
+        ->get($enlace)
+        ->assertForbidden();
+
+    expect($usuario->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('un enlace expirado no permite verificar el correo', function () {
+    $usuario = User::factory()->unverified()->create();
+
+    $enlace = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->subMinute(),
+        [
+            'id' => $usuario->id,
+            'hash' => sha1($usuario->email),
+        ]
+    );
+
+    $this->actingAs($usuario)
+        ->get($enlace)
+        ->assertForbidden();
+
+    expect($usuario->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('un usuario no puede verificar la cuenta de otra persona', function () {
+    $usuario = User::factory()->unverified()->create();
+    $otroUsuario = User::factory()->unverified()->create();
+
+    $enlace = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        [
+            'id' => $otroUsuario->id,
+            'hash' => sha1($otroUsuario->email),
+        ]
+    );
+
+    $this->actingAs($usuario)
+        ->get($enlace)
+        ->assertForbidden();
+
+    expect($usuario->fresh()->hasVerifiedEmail())->toBeFalse();
+    expect($otroUsuario->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('cambiar el correo requiere verificar nuevamente la cuenta', function () {
+    Notification::fake();
+
+    $usuario = User::factory()->create();
+
+    $this->actingAs($usuario)
+        ->patch('/settings/profile', [
+            'name' => $usuario->name,
+            'email' => 'nuevo@example.com',
+        ])
+        ->assertSessionHasNoErrors();
+
+    $usuario->refresh();
+
+    expect($usuario->email)->toBe('nuevo@example.com');
+    expect($usuario->hasVerifiedEmail())->toBeFalse();
+
+    $this->get('/citas')
+        ->assertRedirect(route('verification.notice'));
+});
